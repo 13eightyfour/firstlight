@@ -1,0 +1,11 @@
+.git
+.github
+.claude
+.fl-cache
+node_modules
+css
+tools
+*.md
+index.html
+js/render
+js/ui

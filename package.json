@@ -1,0 +1,12 @@
+{
+  "name": "firstlight",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "From a single cell to the stars: a shared, persistent evolution universe in Three.js",
+  "scripts": {
+    "serve": "node tools/serve.js 8080",
+    "headless": "node tools/headless.js",
+    "determinism": "node tools/determinism.js"
+  }
+}

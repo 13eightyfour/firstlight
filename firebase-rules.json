@@ -1,0 +1,25 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "fl": {
+      ".read": true,
+      "worlds": {
+        "$w": {
+          "claim": {
+            ".write": "auth != null && $w.matches(/^([0-9]|1[0-5])$/) && !data.exists() && newData.child('uid').val() === auth.uid",
+            ".validate": "newData.hasChildren(['uid', 'at']) && newData.child('at').val() === now"
+          }
+        }
+      },
+      "choices": {
+        "$w": {
+          "$fork": {
+            ".write": "auth != null && !data.exists() && root.child('fl/worlds/' + $w + '/claim/uid').val() === auth.uid && newData.child('uid').val() === auth.uid",
+            ".validate": "newData.hasChildren(['option', 'uid', 'at']) && newData.child('option').isString() && newData.child('option').val().length < 32 && $fork.matches(/^f[0-9]{1,4}$/)"
+          }
+        }
+      }
+    }
+  }
+}
