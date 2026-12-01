@@ -7,5 +7,5 @@
 //
 // Leave either empty to play alone in this browser: your world still evolves,
 // but no one else shares the galaxy and it only runs while the page is open.
-export const FL_DB_URL = '';
-export const FIREBASE_API_KEY = '';
+export const FL_DB_URL = 'https://firstlight-universe.firebaseio.com/';
+export const FIREBASE_API_KEY = 'AIzaSyB_Rp6tpf868dY22wiHar4v2bs7yFqjmLU';
