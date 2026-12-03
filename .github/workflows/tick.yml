@@ -1,0 +1,54 @@
+# Advances every Firstlight world every 10 minutes from GitHub Actions. (The
+# Cloud Run job `firstlight-tick` can do the same; its scheduler is paused while
+# Cloud Run jobs fail in the genesis-isles project. Only one of the two should
+# run at a time.) Also usable by hand, e.g. to free a home system.
+name: Tick
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      release_world:
+        description: 'Free a home system (0-15) so someone new can claim it. Leave empty for a normal run.'
+        required: false
+        default: ''
+
+concurrency:
+  group: firstlight-tick
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Restore cached worlds
+        uses: actions/cache/restore@v4
+        with:
+          path: .fl-cache
+          key: fl-${{ github.run_id }}
+          restore-keys: fl-
+
+      - name: Advance the universe
+        run: node server/tick.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          RELEASE_WORLD: ${{ inputs.release_world }}
+          MAX_RUN_DAYS: '12'
+
+      - name: Cache worlds for the next run
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .fl-cache
+          key: fl-${{ github.run_id }}

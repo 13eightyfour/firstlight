@@ -6,8 +6,8 @@ evolves, thinks, quarrels, learns and finally reaches for the stars, around the
 clock and on its own. At a handful of great turning points, the world's owner
 (and only its owner) chooses a direction. Everyone else can watch.
 
-Three.js on GitHub Pages; a Google Cloud Run job advances every world every 10
-minutes; Firebase Realtime Database holds the saves.
+Three.js on GitHub Pages; a GitHub Actions workflow advances every world every
+10 minutes; Firebase Realtime Database holds the saves.
 
 ## How a world unfolds
 
@@ -142,8 +142,21 @@ If there is no web app yet, add one (no hosting needed). Copy `apiKey`.
 
 Both are public by design; the rules protect the data.
 
-**5. The server.** A Cloud Run job, `firstlight-tick` (europe-west1), runs
-every 10 minutes under its own identity, so no key is stored anywhere.
+**5. The server.** The workflow `.github/workflows/tick.yml` runs
+`server/tick.js` every 10 minutes on GitHub Actions. It needs one repository
+secret, `FIREBASE_SERVICE_ACCOUNT`: the JSON key of a service account allowed
+to use the database (for example `firstlight-server`, below). Add it under
+**Settings → Secrets and variables → Actions → New repository secret**. Free a
+home system from **Actions → Tick → Run workflow** with `release_world` set.
+GitHub may pause scheduled workflows after 60 days without commits; re-enable
+it on the Actions tab if that happens.
+
+**Alternative: Cloud Run.** The job `firstlight-tick` (europe-west1) does the
+same under its own identity, with no stored key. Its scheduler
+`firstlight-every-10-min` is **paused** since Cloud Run jobs in the
+`genesis-isles` project began failing on 2026-12-02. Only one of the two may
+run at a time: disable the Actions workflow before resuming the scheduler
+(`gcloud scheduler jobs resume firstlight-every-10-min --location=europe-west1`).
 
 Create the job's identity and let it use the database:
 
@@ -240,6 +253,6 @@ js/sim/                 the simulation (shared with the server; deterministic)
   world.js              one world: stepping, stages, saves, fingerprints
 js/render/              Three.js views: Life (diorama), World (globe), Stars (galaxy)
 js/ui/ui.js             panels, story, fork card
-server/tick.js          the Cloud Run job
+server/tick.js          the server (GitHub Actions or Cloud Run)
 tools/                  local server, mock database, tests and pacing tools
 ```

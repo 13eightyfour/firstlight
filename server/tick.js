@@ -1,11 +1,14 @@
-// Firstlight's heartbeat. Run on a schedule (a Cloud Run job started every 10
-// minutes by Cloud Scheduler): founds newly claimed worlds, applies owners'
-// choices, advances every world to "now", lets species that have reached each
-// other meet, and saves everything back. Browsers only watch.
+// Firstlight's heartbeat. Run on a schedule (GitHub Actions every 10 minutes,
+// .github/workflows/tick.yml; or the Cloud Run job `firstlight-tick`): founds
+// newly claimed worlds, applies owners' choices, advances every world to "now",
+// lets species that have reached each other meet, and saves everything back.
+// Browsers only watch. Only one of the two schedules should run at a time.
 //
 //   FL_DB_URL       optional override of the database URL (e.g. a local mock)
 //   FIREBASE_SERVICE_ACCOUNT  JSON key (only when running off Google Cloud)
 //   RELEASE_WORLD   optional slot (0-15) to clear before running
+//   MAX_RUN_DAYS    most sim days one run replays per world (default 0.5);
+//                   a longer outage is skipped rather than replayed
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -16,7 +19,7 @@ import { SLOTS, DAY } from '../js/sim/constants.js';
 import { FL_DB_URL } from '../js/config.js';
 
 const DB = (process.env.FL_DB_URL || FL_DB_URL).replace(/\/+$/, '');
-const MAX_RUN = DAY / 2;          // most sim time one run will advance a world; after an outage the world simply resumes
+const MAX_RUN = DAY * +(process.env.MAX_RUN_DAYS || 0.5); // most sim time one run will advance a world; after a longer outage the world simply resumes
 const SLICE = 600;                // worlds advance together in slices this long
 const CACHE = path.resolve('.fl-cache');
 const t0 = Date.now();
@@ -52,9 +55,19 @@ async function accessToken() {
 let TOKEN = null;
 async function db(method, p, body, query = '') {
   const q = [query, TOKEN ? `access_token=${TOKEN}` : ''].filter(Boolean).join('&');
-  const r = await fetch(`${DB}/fl/${p}.json${q ? `?${q}` : ''}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
-  if (!r.ok) throw new Error(`${method} ${p}: ${r.status} ${await r.text()}`);
-  return r.json();
+  const url = `${DB}/fl/${p}.json${q ? `?${q}` : ''}`;
+  // every call here is safe to repeat; retry when a connection drops (pooled
+  // connections go stale while the worlds are being advanced)
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const r = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+      if (r.ok) return r.json();
+      if (r.status < 500 || attempt >= 4) throw new Error(`${method} ${p}: ${r.status} ${await r.text()}`);
+    } catch (e) {
+      if (attempt >= 4 || /^(GET|PUT|PATCH|DELETE) /.test(e.message)) throw e;
+    }
+    await new Promise((res) => setTimeout(res, 1500 * attempt));
+  }
 }
 
 const encode = (obj) => zlib.gzipSync(JSON.stringify(obj), { level: 9 }).toString('base64');
@@ -72,7 +85,7 @@ function writeCache(i, stamp, state) {
 // ---------------------------------------------------------------- main
 async function main() {
   if (!DB) { console.log('No database configured (js/config.js FL_DB_URL) — nothing to do.'); return; }
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT && !process.env.FL_DB_URL && !ON_GCP) { console.log('No credentials — nothing to do.'); return; }
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT && !process.env.FL_DB_URL && !ON_GCP) { console.log('No credentials (FIREBASE_SERVICE_ACCOUNT secret) — nothing to do.'); return; }
   TOKEN = await accessToken();
   const now = Date.now();
   const rel = process.env.RELEASE_WORLD;
